@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 from pathlib import Path
@@ -70,6 +70,7 @@ class BatchRankResponse:
     updated_weights: tuple[float, float, float, float, float]
     gate_decision: dict[str, Any]
     message: str
+    warnings: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -83,6 +84,7 @@ class BatchRankResponse:
             "updated_weights": list(self.updated_weights),
             "gate_decision": self.gate_decision,
             "message": self.message,
+            "warnings": list(self.warnings),
         }
 
 
@@ -187,7 +189,19 @@ class HydrofoilRankPipeline:
                 message=existing_outcome.message,
             )
 
-        norm_out = self._normalizer.normalize_candidates(report.accepted)
+        # Candidate-level stall / extreme-corruption screen owned by the gate.
+        # It runs on raw canonical candidates BEFORE normalization so a marked foil
+        # cannot shift bucket statistics, z-scores, scores, ranks, or the official
+        # AoA weights. Marked foils are removed surgically while healthy shard-mates
+        # remain eligible instead of halting the whole shard/batch.
+        stalled_records = self._gate.screen_candidates(report.accepted, cur_epoch)
+        excluded_keys = {record.sort_key for record in stalled_records}
+        healthy_accepted = tuple(
+            cand for cand in report.accepted if cand.sort_key not in excluded_keys
+        )
+
+        norm_out = self._normalizer.normalize_candidates(healthy_accepted)
+
         self._scorer.reset_for_version(
             cur_epoch,
             ScoringWeights.from_tuple(
@@ -196,12 +210,15 @@ class HydrofoilRankPipeline:
                 version_epoch=cur_epoch,
             ),
         )
-        self._scorer.ingest_features(norm_out.features, batch_key=batch_key, version_epoch=cur_epoch)
+        self._scorer.ingest_features(
+            norm_out.features, batch_key=batch_key, version_epoch=cur_epoch
+        )
         gate_dec = self._gate.evaluate_shards(
             self._scorer.summarize_shards(),
             version_epoch=cur_epoch,
             commit_baseline=False,
         )
+        gate_dec = replace(gate_dec, stalled_foils=stalled_records)
         top_ranking = self._scorer.rank_top_k(
             top_k=k_val,
             shard_weights=gate_dec.shard_weights,
@@ -228,6 +245,33 @@ class HydrofoilRankPipeline:
             candidate_count=len(report.accepted),
         )
 
+        quorum = {
+            "accepted_candidates": len(report.accepted),
+            "healthy_candidates": len(healthy_accepted),
+            "stalled_candidates": len(stalled_records),
+            "eligible_candidates": int(top_ranking.total_candidates),
+            "top_k_requested": k_val,
+            "top_k_returned": len(top_ranking.top_k),
+            "min_healthy_candidates": int(self._gate.config.min_healthy_candidates),
+            "quorum_satisfied": (
+                int(top_ranking.total_candidates)
+                >= int(self._gate.config.min_healthy_candidates)
+            ),
+        }
+
+        warnings: list[str] = []
+        if stalled_records:
+            warnings.append(
+                f"stalled_foils_excluded:{len(stalled_records)}"
+            )
+        if not quorum["quorum_satisfied"]:
+            warnings.append(
+                "insufficient_healthy_candidates:"
+                f"eligible={quorum['eligible_candidates']},"
+                f"min_healthy={quorum['min_healthy_candidates']}"
+            )
+        warning_tuple = tuple(warnings)
+
         if outcome.status != "committed":
             # Restore in-memory accumulator fence if ledger rejected or replayed.
             self._accum.rollback_to_version(cur_epoch, pre_weights, self._accum.step_index - 1)
@@ -240,16 +284,15 @@ class HydrofoilRankPipeline:
                 top_k=tuple(e.to_dict() for e in top_ranking.top_k),
                 ranking_digest=top_ranking.ranking_digest,
                 updated_weights=self._accum.current_weights,
-                gate_decision=gate_dec.to_dict(),
+                gate_decision={**gate_dec.to_dict(), "candidate_quorum": quorum},
                 message=outcome.message,
+                warnings=warning_tuple,
             )
 
-        # Commit healthy gate baseline and advance all downstream module fences.
-        self._gate.evaluate_shards(
-            self._scorer.summarize_shards(),
-            version_epoch=cur_epoch,
-            commit_baseline=True,
-        )
+        # Commit the healthy gate baseline exactly once from this batch's decision
+        # (the preview evaluation already counted one consecutive strike per shard),
+        # then advance all downstream module fences.
+        self._gate.commit_healthy_baseline(gate_dec)
         self._gate.advance_version(outcome.version_epoch)
         self._normalizer.reset_for_version(outcome.version_epoch)
         self._scorer.reset_for_version(
@@ -270,8 +313,13 @@ class HydrofoilRankPipeline:
             top_k=tuple(e.to_dict() for e in top_ranking.top_k),
             ranking_digest=top_ranking.ranking_digest,
             updated_weights=update.weights,
-            gate_decision={**gate_dec.to_dict(), "staged_pairs": preview.staged_pairs},
+            gate_decision={
+                **gate_dec.to_dict(),
+                "staged_pairs": preview.staged_pairs,
+                "candidate_quorum": quorum,
+            },
             message=outcome.message,
+            warnings=warning_tuple,
         )
 
     def revoke_batch(self, batch_key: str, reason: str = "late_retraction") -> bool:

@@ -1,0 +1,522 @@
+{
+  "command": "stall-audit",
+  "audit": {
+    "schema": "stall-reconcile-audit/v1",
+    "generated_at": 1797039054,
+    "sea_area": "test-sea-carbon-wing-batch",
+    "top_k": 5,
+    "profiles": [
+      {
+        "profile": "nominal",
+        "perturbation": "canonical test-sea fleet",
+        "candidate_count": 36,
+        "stall_count": 3,
+        "reference_digest": "bb181c07871ca45121d538570359ffd7f6872b2efa12706920c5534c13fe4cdc",
+        "reference_top_skus": [
+          "CF-WING-0135",
+          "CF-WING-0118",
+          "CF-WING-0105",
+          "CF-WING-0109",
+          "CF-WING-0124"
+        ],
+        "reference_top_scores": [
+          "0.288500595560",
+          "0.266706931713",
+          "0.252736394609",
+          "0.156595123447",
+          "0.155720465767"
+        ],
+        "reference_weights": [
+          0.459434949751,
+          0.177015450016,
+          0.21431928096,
+          0.118860388949,
+          0.350224878149
+        ],
+        "contained_digest": "bb181c07871ca45121d538570359ffd7f6872b2efa12706920c5534c13fe4cdc",
+        "contained_top_skus": [
+          "CF-WING-0135",
+          "CF-WING-0118",
+          "CF-WING-0105",
+          "CF-WING-0109",
+          "CF-WING-0124"
+        ],
+        "contained_weights": [
+          0.459434949751,
+          0.177015450016,
+          0.21431928096,
+          0.118860388949,
+          0.350224878149
+        ],
+        "reconciled_digest": "bb181c07871ca45121d538570359ffd7f6872b2efa12706920c5534c13fe4cdc",
+        "reconciled_top_skus": [
+          "CF-WING-0135",
+          "CF-WING-0118",
+          "CF-WING-0105",
+          "CF-WING-0109",
+          "CF-WING-0124"
+        ],
+        "reconciled_weights": [
+          0.459434949751,
+          0.177015450016,
+          0.21431928096,
+          0.118860388949,
+          0.350224878149
+        ],
+        "six_mode_parity_ok": true,
+        "shard_digests": {
+          "full_batch": "47d6e0dd9102d179356ea34c2c1eb9ecd7ac27b319fe6fa412f6d9f92a8d58fe",
+          "single": "47d6e0dd9102d179356ea34c2c1eb9ecd7ac27b319fe6fa412f6d9f92a8d58fe",
+          "micro_batch": "47d6e0dd9102d179356ea34c2c1eb9ecd7ac27b319fe6fa412f6d9f92a8d58fe",
+          "shuffled": "47d6e0dd9102d179356ea34c2c1eb9ecd7ac27b319fe6fa412f6d9f92a8d58fe",
+          "sharded": "47d6e0dd9102d179356ea34c2c1eb9ecd7ac27b319fe6fa412f6d9f92a8d58fe",
+          "padded": "47d6e0dd9102d179356ea34c2c1eb9ecd7ac27b319fe6fa412f6d9f92a8d58fe"
+        },
+        "flagged_skus": [
+          "CF-STALL-0001",
+          "CF-STALL-0003",
+          "CF-STALL-0002"
+        ],
+        "flagged_reasons": {
+          "CF-STALL-0001": "cavitation_stall+extreme_measurement_outlier",
+          "CF-STALL-0003": "cavitation_stall+extreme_measurement_outlier",
+          "CF-STALL-0002": "cavitation_stall+extreme_measurement_outlier"
+        },
+        "healthy_sibling_skus_preserved": [
+          "CF-WING-0103",
+          "CF-WING-0104",
+          "CF-WING-0110",
+          "CF-WING-0112",
+          "CF-WING-0113",
+          "CF-WING-0115",
+          "CF-WING-0121",
+          "CF-WING-0122",
+          "CF-WING-0125",
+          "CF-WING-0130",
+          "CF-WING-0131",
+          "CF-WING-0101",
+          "CF-WING-0102",
+          "CF-WING-0107",
+          "CF-WING-0108",
+          "CF-WING-0111",
+          "CF-WING-0114",
+          "CF-WING-0116",
+          "CF-WING-0117",
+          "CF-WING-0126",
+          "CF-WING-0129",
+          "CF-WING-0133",
+          "CF-WING-0134",
+          "CF-WING-0105",
+          "CF-WING-0106",
+          "CF-WING-0109",
+          "CF-WING-0118",
+          "CF-WING-0127",
+          "CF-WING-0128",
+          "CF-WING-0132"
+        ],
+        "cross_condition_digest": null,
+        "containment_equivalent": true,
+        "reconciliation_equivalent": true,
+        "condition_parity_ok": true,
+        "passed": true,
+        "error": ""
+      },
+      {
+        "profile": "wind_large_offset",
+        "perturbation": "constant wind sensor offset +30 knots",
+        "candidate_count": 36,
+        "stall_count": 3,
+        "reference_digest": "bb181c07871ca45121d538570359ffd7f6872b2efa12706920c5534c13fe4cdc",
+        "reference_top_skus": [
+          "CF-WING-0135",
+          "CF-WING-0118",
+          "CF-WING-0105",
+          "CF-WING-0109",
+          "CF-WING-0124"
+        ],
+        "reference_top_scores": [
+          "0.288500595560",
+          "0.266706931713",
+          "0.252736394609",
+          "0.156595123447",
+          "0.155720465767"
+        ],
+        "reference_weights": [
+          0.459434949751,
+          0.177015450016,
+          0.21431928096,
+          0.118860388949,
+          0.350224878149
+        ],
+        "contained_digest": "bb181c07871ca45121d538570359ffd7f6872b2efa12706920c5534c13fe4cdc",
+        "contained_top_skus": [
+          "CF-WING-0135",
+          "CF-WING-0118",
+          "CF-WING-0105",
+          "CF-WING-0109",
+          "CF-WING-0124"
+        ],
+        "contained_weights": [
+          0.459434949751,
+          0.177015450016,
+          0.21431928096,
+          0.118860388949,
+          0.350224878149
+        ],
+        "reconciled_digest": "bb181c07871ca45121d538570359ffd7f6872b2efa12706920c5534c13fe4cdc",
+        "reconciled_top_skus": [
+          "CF-WING-0135",
+          "CF-WING-0118",
+          "CF-WING-0105",
+          "CF-WING-0109",
+          "CF-WING-0124"
+        ],
+        "reconciled_weights": [
+          0.459434949751,
+          0.177015450016,
+          0.21431928096,
+          0.118860388949,
+          0.350224878149
+        ],
+        "six_mode_parity_ok": true,
+        "shard_digests": {
+          "full_batch": "47d6e0dd9102d179356ea34c2c1eb9ecd7ac27b319fe6fa412f6d9f92a8d58fe",
+          "single": "47d6e0dd9102d179356ea34c2c1eb9ecd7ac27b319fe6fa412f6d9f92a8d58fe",
+          "micro_batch": "47d6e0dd9102d179356ea34c2c1eb9ecd7ac27b319fe6fa412f6d9f92a8d58fe",
+          "shuffled": "47d6e0dd9102d179356ea34c2c1eb9ecd7ac27b319fe6fa412f6d9f92a8d58fe",
+          "sharded": "47d6e0dd9102d179356ea34c2c1eb9ecd7ac27b319fe6fa412f6d9f92a8d58fe",
+          "padded": "47d6e0dd9102d179356ea34c2c1eb9ecd7ac27b319fe6fa412f6d9f92a8d58fe"
+        },
+        "flagged_skus": [
+          "CF-STALL-0001",
+          "CF-STALL-0003",
+          "CF-STALL-0002"
+        ],
+        "flagged_reasons": {
+          "CF-STALL-0001": "cavitation_stall+extreme_measurement_outlier",
+          "CF-STALL-0003": "cavitation_stall+extreme_measurement_outlier",
+          "CF-STALL-0002": "cavitation_stall+extreme_measurement_outlier"
+        },
+        "healthy_sibling_skus_preserved": [
+          "CF-WING-0103",
+          "CF-WING-0104",
+          "CF-WING-0110",
+          "CF-WING-0112",
+          "CF-WING-0113",
+          "CF-WING-0115",
+          "CF-WING-0121",
+          "CF-WING-0122",
+          "CF-WING-0125",
+          "CF-WING-0130",
+          "CF-WING-0131",
+          "CF-WING-0101",
+          "CF-WING-0102",
+          "CF-WING-0107",
+          "CF-WING-0108",
+          "CF-WING-0111",
+          "CF-WING-0114",
+          "CF-WING-0116",
+          "CF-WING-0117",
+          "CF-WING-0126",
+          "CF-WING-0129",
+          "CF-WING-0133",
+          "CF-WING-0134",
+          "CF-WING-0105",
+          "CF-WING-0106",
+          "CF-WING-0109",
+          "CF-WING-0118",
+          "CF-WING-0127",
+          "CF-WING-0128",
+          "CF-WING-0132"
+        ],
+        "cross_condition_digest": "bb181c07871ca45121d538570359ffd7f6872b2efa12706920c5534c13fe4cdc",
+        "containment_equivalent": true,
+        "reconciliation_equivalent": true,
+        "condition_parity_ok": true,
+        "passed": true,
+        "error": ""
+      },
+      {
+        "profile": "constant_shim",
+        "perturbation": "constant stabilizer shim AoA 2.50 deg",
+        "candidate_count": 36,
+        "stall_count": 3,
+        "reference_digest": "398dadea1c9016301b5188f8ad87685680ace358093e6f1d9801a32a81693125",
+        "reference_top_skus": [
+          "CF-WING-0135",
+          "CF-WING-0118",
+          "CF-WING-0105",
+          "CF-WING-0109",
+          "CF-WING-0124"
+        ],
+        "reference_top_scores": [
+          "0.294050464675",
+          "0.280323183016",
+          "0.263333275920",
+          "0.177288451048",
+          "0.171644513955"
+        ],
+        "reference_weights": [
+          0.459419066648,
+          0.177299071029,
+          0.213964321076,
+          0.1199904,
+          0.350200872251
+        ],
+        "contained_digest": "398dadea1c9016301b5188f8ad87685680ace358093e6f1d9801a32a81693125",
+        "contained_top_skus": [
+          "CF-WING-0135",
+          "CF-WING-0118",
+          "CF-WING-0105",
+          "CF-WING-0109",
+          "CF-WING-0124"
+        ],
+        "contained_weights": [
+          0.459419066648,
+          0.177299071029,
+          0.213964321076,
+          0.1199904,
+          0.350200872251
+        ],
+        "reconciled_digest": "398dadea1c9016301b5188f8ad87685680ace358093e6f1d9801a32a81693125",
+        "reconciled_top_skus": [
+          "CF-WING-0135",
+          "CF-WING-0118",
+          "CF-WING-0105",
+          "CF-WING-0109",
+          "CF-WING-0124"
+        ],
+        "reconciled_weights": [
+          0.459419066648,
+          0.177299071029,
+          0.213964321076,
+          0.1199904,
+          0.350200872251
+        ],
+        "six_mode_parity_ok": true,
+        "shard_digests": {
+          "full_batch": "a6b187cc5b9c8bfcff935be4525250d8384bff4ef2e91c845c5d1d6ee2a4ceec",
+          "single": "a6b187cc5b9c8bfcff935be4525250d8384bff4ef2e91c845c5d1d6ee2a4ceec",
+          "micro_batch": "a6b187cc5b9c8bfcff935be4525250d8384bff4ef2e91c845c5d1d6ee2a4ceec",
+          "shuffled": "a6b187cc5b9c8bfcff935be4525250d8384bff4ef2e91c845c5d1d6ee2a4ceec",
+          "sharded": "a6b187cc5b9c8bfcff935be4525250d8384bff4ef2e91c845c5d1d6ee2a4ceec",
+          "padded": "a6b187cc5b9c8bfcff935be4525250d8384bff4ef2e91c845c5d1d6ee2a4ceec"
+        },
+        "flagged_skus": [
+          "CF-STALL-0001",
+          "CF-STALL-0003",
+          "CF-STALL-0002"
+        ],
+        "flagged_reasons": {
+          "CF-STALL-0001": "cavitation_stall+extreme_measurement_outlier",
+          "CF-STALL-0003": "cavitation_stall+extreme_measurement_outlier",
+          "CF-STALL-0002": "cavitation_stall+extreme_measurement_outlier"
+        },
+        "healthy_sibling_skus_preserved": [
+          "CF-WING-0103",
+          "CF-WING-0104",
+          "CF-WING-0110",
+          "CF-WING-0112",
+          "CF-WING-0113",
+          "CF-WING-0115",
+          "CF-WING-0121",
+          "CF-WING-0122",
+          "CF-WING-0125",
+          "CF-WING-0130",
+          "CF-WING-0131",
+          "CF-WING-0101",
+          "CF-WING-0102",
+          "CF-WING-0107",
+          "CF-WING-0108",
+          "CF-WING-0111",
+          "CF-WING-0114",
+          "CF-WING-0116",
+          "CF-WING-0117",
+          "CF-WING-0126",
+          "CF-WING-0129",
+          "CF-WING-0133",
+          "CF-WING-0134",
+          "CF-WING-0105",
+          "CF-WING-0106",
+          "CF-WING-0109",
+          "CF-WING-0118",
+          "CF-WING-0127",
+          "CF-WING-0128",
+          "CF-WING-0132"
+        ],
+        "cross_condition_digest": null,
+        "containment_equivalent": true,
+        "reconciliation_equivalent": true,
+        "condition_parity_ok": true,
+        "passed": true,
+        "error": ""
+      },
+      {
+        "profile": "wind_offset_constant_shim",
+        "perturbation": "wind large offset together with constant shim AoA",
+        "candidate_count": 36,
+        "stall_count": 3,
+        "reference_digest": "398dadea1c9016301b5188f8ad87685680ace358093e6f1d9801a32a81693125",
+        "reference_top_skus": [
+          "CF-WING-0135",
+          "CF-WING-0118",
+          "CF-WING-0105",
+          "CF-WING-0109",
+          "CF-WING-0124"
+        ],
+        "reference_top_scores": [
+          "0.294050464675",
+          "0.280323183016",
+          "0.263333275920",
+          "0.177288451048",
+          "0.171644513955"
+        ],
+        "reference_weights": [
+          0.459419066648,
+          0.177299071029,
+          0.213964321076,
+          0.1199904,
+          0.350200872251
+        ],
+        "contained_digest": "398dadea1c9016301b5188f8ad87685680ace358093e6f1d9801a32a81693125",
+        "contained_top_skus": [
+          "CF-WING-0135",
+          "CF-WING-0118",
+          "CF-WING-0105",
+          "CF-WING-0109",
+          "CF-WING-0124"
+        ],
+        "contained_weights": [
+          0.459419066648,
+          0.177299071029,
+          0.213964321076,
+          0.1199904,
+          0.350200872251
+        ],
+        "reconciled_digest": "398dadea1c9016301b5188f8ad87685680ace358093e6f1d9801a32a81693125",
+        "reconciled_top_skus": [
+          "CF-WING-0135",
+          "CF-WING-0118",
+          "CF-WING-0105",
+          "CF-WING-0109",
+          "CF-WING-0124"
+        ],
+        "reconciled_weights": [
+          0.459419066648,
+          0.177299071029,
+          0.213964321076,
+          0.1199904,
+          0.350200872251
+        ],
+        "six_mode_parity_ok": true,
+        "shard_digests": {
+          "full_batch": "a6b187cc5b9c8bfcff935be4525250d8384bff4ef2e91c845c5d1d6ee2a4ceec",
+          "single": "a6b187cc5b9c8bfcff935be4525250d8384bff4ef2e91c845c5d1d6ee2a4ceec",
+          "micro_batch": "a6b187cc5b9c8bfcff935be4525250d8384bff4ef2e91c845c5d1d6ee2a4ceec",
+          "shuffled": "a6b187cc5b9c8bfcff935be4525250d8384bff4ef2e91c845c5d1d6ee2a4ceec",
+          "sharded": "a6b187cc5b9c8bfcff935be4525250d8384bff4ef2e91c845c5d1d6ee2a4ceec",
+          "padded": "a6b187cc5b9c8bfcff935be4525250d8384bff4ef2e91c845c5d1d6ee2a4ceec"
+        },
+        "flagged_skus": [
+          "CF-STALL-0001",
+          "CF-STALL-0003",
+          "CF-STALL-0002"
+        ],
+        "flagged_reasons": {
+          "CF-STALL-0001": "cavitation_stall+extreme_measurement_outlier",
+          "CF-STALL-0003": "cavitation_stall+extreme_measurement_outlier",
+          "CF-STALL-0002": "cavitation_stall+extreme_measurement_outlier"
+        },
+        "healthy_sibling_skus_preserved": [
+          "CF-WING-0103",
+          "CF-WING-0104",
+          "CF-WING-0110",
+          "CF-WING-0112",
+          "CF-WING-0113",
+          "CF-WING-0115",
+          "CF-WING-0121",
+          "CF-WING-0122",
+          "CF-WING-0125",
+          "CF-WING-0130",
+          "CF-WING-0131",
+          "CF-WING-0101",
+          "CF-WING-0102",
+          "CF-WING-0107",
+          "CF-WING-0108",
+          "CF-WING-0111",
+          "CF-WING-0114",
+          "CF-WING-0116",
+          "CF-WING-0117",
+          "CF-WING-0126",
+          "CF-WING-0129",
+          "CF-WING-0133",
+          "CF-WING-0134",
+          "CF-WING-0105",
+          "CF-WING-0106",
+          "CF-WING-0109",
+          "CF-WING-0118",
+          "CF-WING-0127",
+          "CF-WING-0128",
+          "CF-WING-0132"
+        ],
+        "cross_condition_digest": null,
+        "containment_equivalent": true,
+        "reconciliation_equivalent": true,
+        "condition_parity_ok": true,
+        "passed": true,
+        "error": ""
+      }
+    ],
+    "all_profiles_passed": true,
+    "rollback_audit_ok": true,
+    "rollback_detail": {
+      "profile": "nominal",
+      "journal_mode": "wal",
+      "active_epoch": 3,
+      "module_epochs": {
+        "normalizer": 3,
+        "scorer": 3,
+        "accumulator": 3,
+        "cavitation_gate": 3
+      },
+      "epochs_synced": true,
+      "revocation_count": 1,
+      "rolled_back_keys": [
+        "audit-stall-nominal"
+      ],
+      "stall_commit_rolled_back": true,
+      "restored_genesis_weights": true
+    },
+    "performance": {
+      "items": 1000,
+      "injected_stalls": 3,
+      "pipeline_elapsed_ms": 219.914,
+      "throughput_items_per_sec": 4560.87,
+      "clean_reference_elapsed_ms": 228.385,
+      "containment_equivalent": true,
+      "peak_memory_kib": 1617.58,
+      "bytes_per_item": 1651.45,
+      "bench_elapsed_ms": 214.227,
+      "bench_peak_memory_kib": 171.4,
+      "bench_memory_linear_ok": true,
+      "max_pipeline_ms": 5000.0,
+      "max_peak_memory_kib": 98304.0,
+      "time_gate_passed": true,
+      "memory_gate_passed": true,
+      "passed": true
+    },
+    "clause_verdicts": {
+      "stall_foils_flagged_per_candidate": true,
+      "stall_foils_excluded_from_official_weights": true,
+      "healthy_shard_mates_not_quarantined": true,
+      "rollback_reconciliation_equivalent": true,
+      "wind_large_offset_invariant": true,
+      "constant_shim_condition_equivalent": true,
+      "six_mode_parity_under_all_conditions": true,
+      "thousand_wing_time_gate": true,
+      "thousand_wing_memory_gate": true,
+      "thousand_wing_containment_equivalent": true
+    },
+    "all_passed": true
+  }
+}

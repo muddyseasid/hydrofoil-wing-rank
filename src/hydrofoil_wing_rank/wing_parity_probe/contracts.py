@@ -77,3 +77,82 @@ class BenchmarkMetrics:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+@dataclass(frozen=True)
+class ConditionEquivalenceReport:
+    """One operating-condition profile's containment and reconciliation verdicts."""
+
+    profile: str
+    perturbation: str
+    candidate_count: int
+    stall_count: int
+    reference_digest: str
+    reference_top_skus: tuple[str, ...]
+    reference_top_scores: tuple[str, ...]
+    reference_weights: tuple[float, float, float, float, float]
+    contained_digest: str
+    contained_top_skus: tuple[str, ...]
+    contained_weights: tuple[float, float, float, float, float]
+    reconciled_digest: str
+    reconciled_top_skus: tuple[str, ...]
+    reconciled_weights: tuple[float, float, float, float, float]
+    six_mode_parity_ok: bool
+    shard_digests: dict[str, str]
+    flagged_skus: tuple[str, ...]
+    flagged_reasons: dict[str, str]
+    healthy_sibling_skus_preserved: tuple[str, ...]
+    cross_condition_digest: str | None
+    containment_equivalent: bool
+    reconciliation_equivalent: bool
+    condition_parity_ok: bool
+    passed: bool
+    error: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class StallPerfMetrics:
+    """Adjudicated thousand-wing time and peak-memory gates."""
+
+    items: int
+    injected_stalls: int
+    pipeline_elapsed_ms: float
+    throughput_items_per_sec: float
+    clean_reference_elapsed_ms: float
+    containment_equivalent: bool
+    peak_memory_kib: float
+    bytes_per_item: float
+    bench_elapsed_ms: float
+    bench_peak_memory_kib: float
+    bench_memory_linear_ok: bool
+    max_pipeline_ms: float
+    max_peak_memory_kib: float
+    time_gate_passed: bool
+    memory_gate_passed: bool
+    passed: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class StallReconcileReport:
+    """End-to-end stall containment, rollback reconciliation, and condition evidence."""
+
+    schema: str
+    generated_at: int
+    sea_area: str
+    top_k: int
+    profiles: tuple[ConditionEquivalenceReport, ...]
+    all_profiles_passed: bool
+    rollback_audit_ok: bool
+    rollback_detail: dict[str, Any]
+    performance: StallPerfMetrics
+    clause_verdicts: dict[str, bool]
+    all_passed: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)

@@ -41,6 +41,7 @@
 ### 2.5 `cavitation_gate`
 - Normalizes active shard reliability weights via maximum-shifted exponentials safe across `[-1000, +1000]` logits.
 - Quarantines shards exceeding `stall_risk_threshold` or cross-batch `drift_z_threshold` with `reliability_weight = 0.0`.
+- `screen_candidates(candidates, version_epoch)` performs a **candidate-level** stall screen on raw canonical records before normalization: a foil is marked `cavitation_stall` when its own `cavitation_risk >= foil_stall_risk_threshold` (default `stall_risk_threshold`), and `extreme_measurement_outlier` when its robust median/MAD standardized score on `lift_drag_ratio`/`chord_camber_pct`/`takeoff_knots` exceeds `extreme_feature_z` (default 6.0; zero-spread columns are skipped so constant rigging conditions are healthy). Marked foils are excluded from normalization input, scoring, Top-K, and AoA staging; the pipeline response exposes `stalled_foils`, `stalled_skus`, and a `candidate_quorum` block.
 - Rejects stale `version_epoch` evaluations and wipes baseline/strike state on `reset_for_version`.
 
 ### 2.6 `foil_version_db`
@@ -55,6 +56,7 @@
 - `verify_six_mode_parity`: validates all six execution modes against the full-batch reference digest.
 - `run_fault_replay`: verifies parity, idempotency, conflict detection, stale fencing, late retraction parity, cross-module rollback fencing, and stall quarantine.
 - `run_benchmark`: measures throughput, P95 micro-batch latency in ms, and `tracemalloc` peak memory KiB.
+- `run_stall_reconcile_audit`: for each condition profile (`nominal`, `wind_large_offset` (+30 kn constant sensor offset), `constant_shim` (fixed 2.5°), and their combination) verifies bit-identical `(ranking_digest, Top-K score strings, updated weights)` across clean-direct, stall-contained, and rollback-to-epoch-0-then-reconcile executions; verifies six-mode parity under each condition; runs a file-backed WAL rollback reconciliation; and adjudicates a 1000-wing full-pipeline time gate (`--max-pipeline-ms`, default 5000) and peak-memory gate (`--max-peak-memory-kib`, default 98304, plus < 65536 bytes/item). Returns `StallReconcileReport` and the CLI writes it to `evidence/stall_audit.json`; exit code is 0 iff every clause and performance gate passes.
 
 ## 3. HTTP & CLI Contract
 
@@ -63,6 +65,7 @@
   - `demo`: exits `0` when six-mode parity holds.
   - `bench`: exits `0` when bounded linear memory holds.
   - `fault-replay`: exits `0` iff all seven fault checks pass.
+  - `stall-audit`: exits `0` iff all stall-containment, reconciliation, condition-equivalence, and 1000-wing performance clauses pass; writes the evidence JSON report.
   - `serve`: runs `ThreadingHTTPServer` until interrupted.
 
 ## 4. Phase-2 Non-Goals (Deferred)

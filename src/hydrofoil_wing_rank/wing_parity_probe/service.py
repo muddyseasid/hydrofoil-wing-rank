@@ -8,7 +8,8 @@ import math
 import random
 import time
 import tracemalloc
-from typing import Sequence
+from pathlib import Path
+from typing import Any, Sequence
 
 from hydrofoil_wing_rank.aoa_rank_accum import AoAAccumConfig, AoARankAccumulator
 from hydrofoil_wing_rank.cavitation_gate import CavitationGateConfig, CavitationGateService
@@ -16,14 +17,19 @@ from hydrofoil_wing_rank.foil_cand_intake import (
     FoilCandidateIntakeService,
     IntakeConfig,
     RawFoilCandidate,
+    canonical_shard_for_key,
 )
 from hydrofoil_wing_rank.foil_version_db import FoilVersionLedger
 from hydrofoil_wing_rank.lift_drag_norm import LiftDragNormalizer
+from hydrofoil_wing_rank.pipeline import HydrofoilRankPipeline
 from hydrofoil_wing_rank.wing_parity_probe.contracts import (
     BenchmarkMetrics,
+    ConditionEquivalenceReport,
     FaultReplayResult,
     ParityModeReport,
     SixModeParityResult,
+    StallPerfMetrics,
+    StallReconcileReport,
 )
 from hydrofoil_wing_rank.wing_shard_scorer import ScoringWeights, WingShardScorer
 
@@ -81,6 +87,120 @@ def _with_padding_and_noise(
             padded.append(replace(cand, foil_sku=f"FUTURE-{idx:04d}", query_seq=20000 + idx, catalog_ts=cutoff_ts + 3600))
             padded.append(replace(cand, foil_sku=f"NAN-{idx:04d}", query_seq=30000 + idx, wind_knots=float("nan")))
     return padded
+
+
+STALL_AUDIT_CUTOFF_TS = 1735689600
+STALL_AUDIT_WIND_OFFSET_KNOTS = 30.0
+STALL_AUDIT_CONST_SHIM_DEG = 2.5
+
+
+def wind_large_offset_profile(
+    candidates: Sequence[RawFoilCandidate],
+    offset_knots: float = STALL_AUDIT_WIND_OFFSET_KNOTS,
+    max_wind_knots: float = 55.0,
+) -> list[RawFoilCandidate]:
+    """Apply a large constant wind-sensor offset while staying inside the envelope."""
+    return [
+        replace(c, wind_knots=round(min(max_wind_knots, float(c.wind_knots) + offset_knots), 3))
+        for c in candidates
+    ]
+
+
+def constant_shim_profile(
+    candidates: Sequence[RawFoilCandidate],
+    shim_deg: float = STALL_AUDIT_CONST_SHIM_DEG,
+) -> list[RawFoilCandidate]:
+    """Hold the stabilizer shim AoA constant for the whole fleet (fixed rig)."""
+    return [replace(c, stabilizer_shim_deg=float(shim_deg)) for c in candidates]
+
+
+def build_stall_sea_scenario(
+    count: int = 36,
+    stall_count: int = 3,
+    seed: int = 2611,
+    query_id: str = "test-sea-stall-q",
+    base_ts: int = 1735680000,
+    shard_count: int = 4,
+) -> tuple[tuple[RawFoilCandidate, ...], tuple[RawFoilCandidate, ...], dict[str, Any]]:
+    """Build the deterministic "test sea area" stall batch.
+
+    Returns the healthy fleet, the seeded stalled/extreme foils, and routing
+    metadata (each stall is routed onto a shard that also carries a known healthy
+    sibling, so surgical per-foil containment can be distinguished from a coarse
+    whole-shard stop).
+    """
+    healthy = build_synthetic_regatta_candidates(
+        count=max(6, int(count)),
+        seed=int(seed),
+        query_id=query_id,
+        batch_key="sea-healthy",
+        base_ts=int(base_ts),
+    )
+    raw_by_sku = {c.foil_sku: c for c in healthy}
+    routed = FoilCandidateIntakeService(IntakeConfig(shard_count=int(shard_count))).ingest(healthy)
+    canonical_by_sku = {c.foil_sku: c for c in routed.accepted}
+
+    stalls: list[RawFoilCandidate] = []
+    sibling_map: dict[str, list[str]] = {}
+    for i in range(max(1, int(stall_count))):
+        anchor = healthy[(i * 7 + 3) % len(healthy)]
+        anchor_canon = canonical_by_sku[anchor.foil_sku]
+        target_shard = anchor_canon.shard_id
+        stall_sku = f"CF-STALL-{i + 1:04d}"
+        stall_seq = 90000 + i * 1000
+        # Find a canonical key that routes the stall onto the anchor's shard.
+        for probe_seq in range(stall_seq, stall_seq + 200):
+            if (
+                canonical_shard_for_key(
+                    anchor.race_class, stall_sku, probe_seq, int(shard_count)
+                )
+                == target_shard
+            ):
+                stall_seq = probe_seq
+                break
+        siblings = sorted(
+            c.foil_sku for c in routed.accepted if c.shard_id == target_shard
+        )
+        sibling_map[stall_sku] = siblings
+        stalls.append(
+            replace(
+                raw_by_sku[anchor.foil_sku],
+                query_id=query_id,
+                race_class=anchor.race_class,
+                foil_sku=stall_sku,
+                query_seq=stall_seq,
+                front_wing_area_cm2=anchor.front_wing_area_cm2,
+                aspect_ratio=anchor.aspect_ratio,
+                stabilizer_shim_deg=anchor.stabilizer_shim_deg,
+                wind_knots=anchor.wind_knots,
+                rider_weight_kg=anchor.rider_weight_kg,
+                # Extreme corrupted readings alongside the cavitation stall.
+                lift_drag_ratio=1.0e8 + i * 1.0e6,
+                chord_camber_pct=120.0 + i,
+                takeoff_knots=0.05 + i * 0.01,
+                cavitation_risk=round(0.93 + i * 0.01, 4),
+                in_stock=True,
+                is_padding=False,
+                batch_key="sea-stall",
+                label_relevance=0.97,
+                # Keep stall rows inside the causal window even when the healthy
+                # fleet's own base timestamp is near the cutoff (1000-wing perf).
+                catalog_ts=min(
+                    STALL_AUDIT_CUTOFF_TS - 1,
+                    STALL_AUDIT_CUTOFF_TS - 200 + i * 10,
+                ),
+            )
+        )
+
+    meta = {
+        "query_id": query_id,
+        "seed": int(seed),
+        "shard_count": int(shard_count),
+        "stall_skus": tuple(s.foil_sku for s in stalls),
+        "stall_shard_siblings": sibling_map,
+        "cutoff_ts": STALL_AUDIT_CUTOFF_TS,
+    }
+    return healthy, tuple(stalls), meta
 
 
 class WingParityProbeService:
@@ -281,4 +401,409 @@ class WingParityProbeService:
             peak_memory_kib=round(peak_bytes / 1024.0, 2),
             bytes_per_item=round(bytes_per_item, 2),
             memory_linear_ok=bytes_per_item < 65536.0,
+        )
+
+    @staticmethod
+    def _initial_weight_tuple(config: dict[str, Any] | None) -> tuple[float, float, float, float, float]:
+        scoring = (config or {}).get("scoring", {})
+        return (
+            float(scoring.get("w_lift_drag", 0.42)),
+            float(scoring.get("w_chord_camber", 0.18)),
+            float(scoring.get("w_takeoff_speed", 0.22)),
+            float(scoring.get("w_shim_angle", 0.12)),
+            float(scoring.get("w_cavitation_penalty", 0.35)),
+        )
+
+    def _run_performance_adjudication(
+        self,
+        items: int,
+        stall_count: int,
+        config: dict[str, Any] | None,
+        max_pipeline_ms: float,
+        max_peak_memory_kib: float,
+    ) -> StallPerfMetrics:
+        """Measure the full containment pipeline at scale plus tracemalloc peak."""
+        total = max(64, int(items))
+        base_ts = STALL_AUDIT_CUTOFF_TS - total * 10 - 100
+        healthy, stalls, _meta = build_stall_sea_scenario(
+            count=total,
+            stall_count=max(1, int(stall_count)),
+            seed=909,
+            query_id="perf-sea-q",
+            base_ts=base_ts,
+        )
+        injected = len(stalls)
+
+        # Timed containment run (no tracemalloc overhead).
+        timed = HydrofoilRankPipeline(db_path=":memory:", config=config)
+        try:
+            t0 = time.perf_counter()
+            contained_res = timed.ingest_and_rank_batch(
+                "perf-stall-contained", [*healthy, *stalls], expected_epoch=0, top_k=10
+            )
+            pipeline_ms = (time.perf_counter() - t0) * 1000.0
+            flagged = int(contained_res.gate_decision.get("stalled_foil_count", 0))
+        finally:
+            timed.close()
+
+        # Clean reference run for thousand-wing equivalence.
+        clean_p = HydrofoilRankPipeline(db_path=":memory:", config=config)
+        try:
+            t0 = time.perf_counter()
+            clean_res = clean_p.ingest_and_rank_batch(
+                "perf-clean-reference", list(healthy), expected_epoch=0, top_k=10
+            )
+            clean_ms = (time.perf_counter() - t0) * 1000.0
+        finally:
+            clean_p.close()
+        containment_equivalent = (
+            contained_res.ranking_digest == clean_res.ranking_digest
+            and contained_res.updated_weights == clean_res.updated_weights
+            and flagged == injected
+        )
+
+        # Dedicated tracemalloc peak pass over the same full pipeline.
+        was_tracing = tracemalloc.is_tracing()
+        if not was_tracing:
+            tracemalloc.start()
+        tracemalloc.reset_peak()
+        mem_p = HydrofoilRankPipeline(db_path=":memory:", config=config)
+        try:
+            mem_p.ingest_and_rank_batch(
+                "perf-memory-pass", [*healthy, *stalls], expected_epoch=0, top_k=10
+            )
+            _current, peak_bytes = tracemalloc.get_traced_memory()
+        finally:
+            mem_p.close()
+            if not was_tracing:
+                tracemalloc.stop()
+        peak_kib = peak_bytes / 1024.0
+        bytes_per_item = peak_bytes / float(total + injected)
+
+        yardstick = self.run_benchmark(items=total, batches=8)
+
+        time_gate = pipeline_ms <= float(max_pipeline_ms)
+        memory_gate = (
+            peak_kib <= float(max_peak_memory_kib) and bytes_per_item < 65536.0
+        )
+        return StallPerfMetrics(
+            items=total,
+            injected_stalls=injected,
+            pipeline_elapsed_ms=round(pipeline_ms, 3),
+            throughput_items_per_sec=round((total + injected) / max(pipeline_ms / 1000.0, 1e-9), 2),
+            clean_reference_elapsed_ms=round(clean_ms, 3),
+            containment_equivalent=bool(containment_equivalent),
+            peak_memory_kib=round(peak_kib, 2),
+            bytes_per_item=round(bytes_per_item, 2),
+            bench_elapsed_ms=yardstick.elapsed_ms,
+            bench_peak_memory_kib=yardstick.peak_memory_kib,
+            bench_memory_linear_ok=yardstick.memory_linear_ok,
+            max_pipeline_ms=float(max_pipeline_ms),
+            max_peak_memory_kib=float(max_peak_memory_kib),
+            time_gate_passed=bool(time_gate),
+            memory_gate_passed=bool(memory_gate),
+            passed=bool(time_gate and memory_gate and containment_equivalent),
+        )
+
+    def _evaluate_stall_profile(
+        self,
+        profile: str,
+        perturbation: str,
+        clean: Sequence[RawFoilCandidate],
+        stalls: Sequence[RawFoilCandidate],
+        meta: dict[str, Any],
+        top_k: int,
+        config: dict[str, Any] | None,
+        db_path: str,
+        nominal_digest: str | None,
+    ) -> tuple[ConditionEquivalenceReport, dict[str, Any], bool]:
+        """Run clean-direct vs stall-contained vs rollback-reconciled for one condition."""
+        expected_skus = tuple(meta["stall_skus"])
+
+        ref_pipeline = HydrofoilRankPipeline(db_path=":memory:", config=config)
+        try:
+            ref = ref_pipeline.ingest_and_rank_batch(
+                f"audit-ref-{profile}", list(clean), expected_epoch=0, top_k=top_k
+            )
+        finally:
+            ref_pipeline.close()
+        ref_skus = tuple(entry["foil_sku"] for entry in ref.top_k)
+        ref_scores = tuple(entry["score_exact_str"] for entry in ref.top_k)
+        ref_weights = tuple(ref.updated_weights)
+        ref_digest = ref.ranking_digest
+
+        parity = self.verify_six_mode_parity(tuple(clean), top_k=top_k)
+        shard_digests = {mode.mode: mode.digest for mode in parity.modes}
+
+        detail: dict[str, Any] = {}
+        rollback_ok = True
+        error = ""
+        try:
+            rec_pipeline = HydrofoilRankPipeline(db_path=db_path, config=config)
+            try:
+                contaminated = rec_pipeline.ingest_and_rank_batch(
+                    f"audit-stall-{profile}",
+                    [*clean, *stalls],
+                    expected_epoch=0,
+                    top_k=top_k,
+                )
+                cont_skus = tuple(entry["foil_sku"] for entry in contaminated.top_k)
+                cont_weights = tuple(contaminated.updated_weights)
+                gate = contaminated.gate_decision
+                flagged = tuple(foil["foil_sku"] for foil in gate.get("stalled_foils", ()))
+                reasons = {
+                    foil["foil_sku"]: foil["reason"] for foil in gate.get("stalled_foils", ())
+                }
+                quarantined = tuple(gate.get("quarantined_shards", ()))
+                quorum = gate.get("candidate_quorum", {})
+
+                rollback = rec_pipeline.rollback_to_epoch(0)
+                restored_initial = tuple(rollback.restored_weights) == self._initial_weight_tuple(config)
+                active_after_rb = rec_pipeline.active_epoch
+
+                reconciled = rec_pipeline.ingest_and_rank_batch(
+                    f"audit-reconcile-{profile}",
+                    list(clean),
+                    expected_epoch=active_after_rb,
+                    top_k=top_k,
+                )
+                rec_skus = tuple(entry["foil_sku"] for entry in reconciled.top_k)
+                rec_weights = tuple(reconciled.updated_weights)
+                snapshot = rec_pipeline.ledger_snapshot()
+
+                rolled_back_keys = tuple(
+                    c["batch_key"] for c in snapshot["commits"] if c["status"] == "rolled_back"
+                )
+                module_epochs = snapshot.get("module_epochs", {})
+                epochs_synced = all(
+                    int(epoch) == int(snapshot["active_epoch"]) for epoch in module_epochs.values()
+                )
+                stall_commit_rolled_back = f"audit-stall-{profile}" in rolled_back_keys
+                journal_mode = str(snapshot.get("journal_mode", ""))
+
+                detail = {
+                    "profile": profile,
+                    "journal_mode": journal_mode,
+                    "active_epoch": snapshot["active_epoch"],
+                    "module_epochs": module_epochs,
+                    "epochs_synced": epochs_synced,
+                    "revocation_count": snapshot["revocation_count"],
+                    "rolled_back_keys": list(rolled_back_keys),
+                    "stall_commit_rolled_back": stall_commit_rolled_back,
+                    "restored_genesis_weights": restored_initial,
+                }
+                rollback_ok = (
+                    contaminated.status == "committed"
+                    and reconciled.status == "committed"
+                    and rollback.new_active_epoch > 0
+                    and restored_initial
+                    and epochs_synced
+                    and stall_commit_rolled_back
+                    and snapshot["revocation_count"] >= 1
+                )
+                if db_path != ":memory:":
+                    rollback_ok = rollback_ok and journal_mode == "wal"
+            finally:
+                rec_pipeline.close()
+        except Exception as exc:  # noqa: BLE001 - audit must record and verdict, not crash
+            error = f"{type(exc).__name__}: {exc}"
+            cont_skus, cont_weights = (), ()
+            rec_skus, rec_weights = (), ()
+            flagged, reasons = (), {}
+            quarantined = ()
+            quorum = {}
+            rollback_ok = False
+
+        sibling_skus: list[str] = []
+        for sku in expected_skus:
+            sibling_skus.extend(meta.get("stall_shard_siblings", {}).get(sku, ()))
+        sibling_skus = tuple(dict.fromkeys(sibling_skus))
+
+        containment_equivalent = (
+            not error
+            and contaminated.ranking_digest == ref_digest
+            and cont_skus == ref_skus
+            and cont_weights == ref_weights
+            and set(flagged) == set(expected_skus)
+            and not quarantined
+            and int(quorum.get("eligible_candidates", -1)) == len(clean)
+        )
+        reconciliation_equivalent = (
+            not error
+            and reconciled.ranking_digest == ref_digest
+            and rec_skus == ref_skus
+            and rec_weights == ref_weights
+        )
+        condition_parity_ok = bool(parity.all_matched)
+        cross_digest = nominal_digest if profile == "wind_large_offset" else None
+        cross_equivalent = True
+        if profile == "wind_large_offset" and nominal_digest is not None:
+            cross_equivalent = ref_digest == nominal_digest
+
+        passed = bool(
+            containment_equivalent
+            and reconciliation_equivalent
+            and condition_parity_ok
+            and cross_equivalent
+            and rollback_ok
+        )
+        report = ConditionEquivalenceReport(
+            profile=profile,
+            perturbation=perturbation,
+            candidate_count=len(clean),
+            stall_count=len(stalls),
+            reference_digest=ref_digest,
+            reference_top_skus=ref_skus,
+            reference_top_scores=ref_scores,
+            reference_weights=ref_weights,
+            contained_digest=(contaminated.ranking_digest if not error else ""),
+            contained_top_skus=cont_skus,
+            contained_weights=tuple(cont_weights) if cont_weights else (),
+            reconciled_digest=(reconciled.ranking_digest if not error else ""),
+            reconciled_top_skus=rec_skus,
+            reconciled_weights=tuple(rec_weights) if rec_weights else (),
+            six_mode_parity_ok=condition_parity_ok,
+            shard_digests=shard_digests,
+            flagged_skus=tuple(flagged),
+            flagged_reasons=dict(reasons),
+            healthy_sibling_skus_preserved=sibling_skus,
+            cross_condition_digest=cross_digest if cross_equivalent else None,
+            containment_equivalent=containment_equivalent,
+            reconciliation_equivalent=reconciliation_equivalent,
+            condition_parity_ok=condition_parity_ok,
+            passed=passed,
+            error=error,
+        )
+        return report, detail, bool(rollback_ok)
+
+    def run_stall_reconcile_audit(
+        self,
+        *,
+        count: int = 36,
+        stall_count: int = 3,
+        top_k: int = 5,
+        perf_items: int = 1000,
+        config: dict[str, Any] | None = None,
+        max_pipeline_ms: float = 5000.0,
+        max_peak_memory_kib: float = 98304.0,
+    ) -> StallReconcileReport:
+        """Adjudicate stall containment, rollback reconciliation, and condition parity.
+
+        Every operating-condition profile compares four executions that must be
+        equivalent: clean direct ranking, stall-contaminated ranking with
+        candidate-level containment, and rollback-then-reconcile replay, plus the
+        six execution modes under the perturbed condition. A separate 1000-wing
+        pass adjudicates time and tracemalloc peak-memory gates. The returned
+        report is the machine-readable evidence artifact.
+        """
+        import tempfile
+
+        healthy, stalls, meta = build_stall_sea_scenario(
+            count=count, stall_count=stall_count
+        )
+        profiles_spec: tuple[tuple[str, str, Any], ...] = (
+            ("nominal", "canonical test-sea fleet", None),
+            (
+                "wind_large_offset",
+                f"constant wind sensor offset +{STALL_AUDIT_WIND_OFFSET_KNOTS:.0f} knots",
+                wind_large_offset_profile,
+            ),
+            (
+                "constant_shim",
+                f"constant stabilizer shim AoA {STALL_AUDIT_CONST_SHIM_DEG:.2f} deg",
+                constant_shim_profile,
+            ),
+            (
+                "wind_offset_constant_shim",
+                "wind large offset together with constant shim AoA",
+                lambda c: constant_shim_profile(wind_large_offset_profile(c)),
+            ),
+        )
+
+        with tempfile.TemporaryDirectory(prefix="stall-audit-wal-") as tmp_dir:
+            wal_db = str(Path(tmp_dir) / "stall_reconcile.sqlite3")
+            reports: list[ConditionEquivalenceReport] = []
+            rollback_details: list[dict[str, Any]] = []
+            rollback_checks: list[bool] = []
+            nominal_digest: str | None = None
+            for idx, (profile, perturbation, transform) in enumerate(profiles_spec):
+                clean = tuple(transform(healthy)) if transform is not None else healthy
+                profile_stalls = (
+                    tuple(transform(stalls)) if transform is not None else stalls
+                )
+                db_path = wal_db if idx == 0 else ":memory:"
+                report, detail, rb_ok = self._evaluate_stall_profile(
+                    profile=profile,
+                    perturbation=perturbation,
+                    clean=clean,
+                    stalls=profile_stalls,
+                    meta=meta,
+                    top_k=int(top_k),
+                    config=config,
+                    db_path=db_path,
+                    nominal_digest=nominal_digest,
+                )
+                reports.append(report)
+                if detail:
+                    rollback_details.append(detail)
+                rollback_checks.append(rb_ok)
+                if profile == "nominal":
+                    nominal_digest = report.reference_digest
+
+        performance = self._run_performance_adjudication(
+            items=perf_items,
+            stall_count=max(1, int(stall_count)),
+            config=config,
+            max_pipeline_ms=max_pipeline_ms,
+            max_peak_memory_kib=max_peak_memory_kib,
+        )
+
+        all_profiles_passed = all(r.passed for r in reports)
+        rollback_audit_ok = all(rollback_checks) and bool(rollback_details)
+        wind_report = next(r for r in reports if r.profile == "wind_large_offset")
+        shim_reports = [r for r in reports if r.profile in ("constant_shim", "wind_offset_constant_shim")]
+        clause_verdicts: dict[str, bool] = {
+            "stall_foils_flagged_per_candidate": all(
+                set(r.flagged_skus) == set(meta["stall_skus"]) for r in reports
+            ),
+            "stall_foils_excluded_from_official_weights": all(
+                r.containment_equivalent for r in reports
+            ),
+            "healthy_shard_mates_not_quarantined": all(
+                not r.error and r.contained_digest == r.reference_digest
+                and len(r.healthy_sibling_skus_preserved) > 0
+                for r in reports
+            ),
+            "rollback_reconciliation_equivalent": all(
+                r.reconciliation_equivalent for r in reports
+            ) and rollback_audit_ok,
+            "wind_large_offset_invariant": wind_report.cross_condition_digest == nominal_digest
+            and wind_report.containment_equivalent,
+            "constant_shim_condition_equivalent": all(
+                r.containment_equivalent and r.reconciliation_equivalent and r.condition_parity_ok
+                for r in shim_reports
+            ),
+            "six_mode_parity_under_all_conditions": all(r.condition_parity_ok for r in reports),
+            "thousand_wing_time_gate": performance.time_gate_passed,
+            "thousand_wing_memory_gate": performance.memory_gate_passed,
+            "thousand_wing_containment_equivalent": performance.containment_equivalent,
+        }
+        all_passed = (
+            all_profiles_passed
+            and rollback_audit_ok
+            and performance.passed
+            and all(clause_verdicts.values())
+        )
+        return StallReconcileReport(
+            schema="stall-reconcile-audit/v1",
+            generated_at=int(time.time()),
+            sea_area="test-sea-carbon-wing-batch",
+            top_k=int(top_k),
+            profiles=tuple(reports),
+            all_profiles_passed=all_profiles_passed,
+            rollback_audit_ok=rollback_audit_ok,
+            rollback_detail=rollback_details[0] if rollback_details else {},
+            performance=performance,
+            clause_verdicts=clause_verdicts,
+            all_passed=bool(all_passed),
         )

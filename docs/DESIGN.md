@@ -46,6 +46,8 @@ All raw candidate records pass through `FoilCandidateIntakeService` before any s
 ### 2.5 Cavitation Stall Drift Gate
 `CavitationGateService` tracks a bounded sliding rational baseline of healthy shard cavitation risks. Any shard breaching `stall_risk_threshold` or cross-batch `drift_z_threshold` is quarantined (`weight = 0.0`). Active shard weights are computed via maximum-shifted exponential normalization so extreme logits (`+1000.0` or `-1000.0`) never trigger overflow or underflow errors, and active weights deterministically sum to `1.0`.
 
+Before normalization, `screen_candidates` applies the candidate-level stall screen: per-foil cavitation threshold plus a robust median/MAD extreme-number rule on the unbounded scoring columns. Marked foils are filtered out of the normalization input, so they cannot shift bucket moments or z-scores and cannot reach `WingShardScorer` Top-K or `AoARankAccumulator` gradients. This surgical removal preserves healthy shard-mates (avoiding whole-shard/whole-batch stops that would block pre-race wing selection), while the shard-level quarantine remains the cross-batch backstop. The pipeline evaluates the shard gate once per committed batch and persists the healthy baseline from that same decision (`commit_healthy_baseline`), so a batch counts exactly one consecutive strike.
+
 ## 3. Persistence, Concurrency, and Rollback Fencing
 
 `FoilVersionLedger` uses SQLite in WAL mode (`PRAGMA journal_mode=WAL`) with explicit `BEGIN IMMEDIATE` transactions across four tables:

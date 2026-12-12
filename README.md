@@ -14,7 +14,16 @@ pytest -q
 PYTHONPATH=src python3 -m hydrofoil_wing_rank demo --count 18 --top-k 5
 PYTHONPATH=src python3 -m hydrofoil_wing_rank bench --items 400 --batches 8
 PYTHONPATH=src python3 -m hydrofoil_wing_rank fault-replay
+PYTHONPATH=src python3 -m hydrofoil_wing_rank stall-audit --items 1000 --output evidence/stall_audit.json
 ```
+
+`stall-audit` adjudicates the test-sea cavitation-stall scenario end to end and writes
+the machine-readable evidence report (`evidence/stall_audit.json`): per-foil stall
+screening before normalization, bit-identical ranking/weights between the clean
+reference and the stall-contaminated batch, rollback-to-checkpoint reconciliation,
+wind-large-offset and constant-shim condition equivalence, six-mode shard parity, and
+the 1000-wing time/tracemalloc peak-memory gates. The same adjudication is reproducible
+via `bash scripts/stall-evidence.sh` (runs the full suite plus the audit).
 
 Start the local HTTP API server without containers:
 
@@ -32,9 +41,9 @@ Windsurfing hydrofoil racing matches front carbon-wing geometry (area, aspect ra
 - `lift_drag_norm`: First-valid-candidate anchored exact rational feature normalization for lift-to-drag ratio, chord camber, and takeoff speed, with zero-variance and empty-query-bucket guards.
 - `wing_shard_scorer`: Exact `fractions.Fraction` rational micro-batch score reducer (12-decimal `ROUND_HALF_EVEN` readout), deterministic tie-breaking Top-K ranking, and zero-drift late-batch retraction.
 - `aoa_rank_accum`: Pairwise margin ranking-weight micro-batch gradient accumulator with L2 norm clipping, regatta-decay learning rate schedule, version fencing, and atomic staged-buffer wipe on rollback.
-- `cavitation_gate`: Cross-batch ventilation/cavitation stall drift detector, maximum-shifted overflow-safe shard reliability weighting, outlier shard quarantine, and policy version fencing.
+- `cavitation_gate`: Cross-batch ventilation/cavitation stall drift detector, maximum-shifted overflow-safe shard reliability weighting, outlier shard quarantine, **candidate-level stall/extreme-number screening (`screen_candidates`, median/MAD robust rule) that removes individual stalled foils before normalization so they cannot pollute official weights while healthy shard-mates stay selectable**, and policy version fencing.
 - `foil_version_db`: SQLite WAL ranking-version ledger (`foil_versions`, `wing_rank_commits`, `revoked_foils`) using `BEGIN IMMEDIATE` optimistic version concurrency, idempotent replay/conflict detection, late revocation, and fenced rollback.
-- `wing_parity_probe`: Six-mode execution parity verifier (`single`, `micro_batch`, `full_batch`, `shuffled`, `sharded`, `padded`), end-to-end fault-replay audit, and `tracemalloc` linear memory benchmark.
+- `wing_parity_probe`: Six-mode execution parity verifier (`single`, `micro_batch`, `full_batch`, `shuffled`, `sharded`, `padded`), end-to-end fault-replay audit, **stall-reconcile evidence audit (`run_stall_reconcile_audit`) covering containment/rollback/constant-condition equivalence and the 1000-wing perf gate**, and `tracemalloc` linear memory benchmark.
 
 ## HTTP API and Configuration
 

@@ -29,7 +29,10 @@
     "drift_z_threshold": 2.5,
     "softmax_temperature": 1.0,
     "min_shard_weight": 0.05,
-    "quarantine_consecutive_limit": 1
+    "quarantine_consecutive_limit": 1,
+    "foil_stall_risk_threshold": 0.78,
+    "extreme_feature_z": 6.0,
+    "min_healthy_candidates": 1
   },
   "http": {
     "host": "127.0.0.1",

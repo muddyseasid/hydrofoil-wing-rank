@@ -17,10 +17,37 @@ from hydrofoil_wing_rank.wing_shard_scorer.contracts import RankedFoilEntry
 
 _QUANT_12 = Decimal("0.000000000001")
 _WEIGHT_DIM = 5
+_SCALE_INT = 10 ** 12
 
 
 def _to_frac(value: float) -> Fraction:
     return Fraction(Decimal(f"{float(value):.12f}"))
+
+
+def _scaled_12_text(text: str) -> int:
+    """Parse a canonical fixed-12-decimal string into integer units of 1e-12."""
+    raw = str(text).strip()
+    sign = 1
+    if raw[:1] in ("+", "-"):
+        if raw[0] == "-":
+            sign = -1
+        raw = raw[1:]
+    if "." in raw:
+        whole, frac = raw.split(".", 1)
+        frac = (frac + "0" * 12)[:12]
+    else:
+        whole, frac = raw, "0" * 12
+    return sign * (int(whole or "0") * _SCALE_INT + int(frac or "0"))
+
+
+def _scaled_12(value: float) -> int:
+    """Return the exact 12-decimal readout of a float as integer units of 1e-12.
+
+    This mirrors :func:`_to_frac`'s canonical ``f"{value:.12f}"`` conversion so
+    pairwise hot loops can accumulate exact integer sums instead of constructing
+    millions of intermediate ``Fraction`` objects.
+    """
+    return _scaled_12_text(f"{float(value):.12f}")
 
 
 def _frac_to_float_12(value: Fraction) -> float:
@@ -131,46 +158,61 @@ class AoARankAccumulator:
 
     def _compute_exact_gradients(self) -> tuple[list[Fraction], int, int]:
         entries = self._canonical_staged_entries()
-        grouped: dict[tuple[str, str], list[RankedFoilEntry]] = {}
-        for entry in entries:
-            grouped.setdefault((entry.query_id, entry.race_class), []).append(entry)
 
-        margin_frac = _to_frac(self._config.margin)
-        min_gap_frac = _to_frac(self._config.min_relevance_gap)
-        grad_sum = [Fraction(0) for _ in range(_WEIGHT_DIM)]
+        # Pre-convert each entry's canonical 12-decimal values once. Pairwise
+        # accumulation then runs on exact integer units of 1e-12, which is
+        # numerically identical to summing the per-pair Fractions but avoids
+        # millions of Decimal/Fraction constructions on thousand-wing batches.
+        prepped: list[tuple[RankedFoilEntry, int, int, tuple[int, ...]]] = []
+        grouped: dict[tuple[str, str], list[int]] = {}
+        for idx, entry in enumerate(entries):
+            rel_scaled = _scaled_12(entry.label_relevance)
+            score_scaled = _scaled_12_text(entry.score_exact_str)
+            vec_scaled = tuple(_scaled_12(dim) for dim in entry.feature_vector)
+            prepped.append((entry, rel_scaled, score_scaled, vec_scaled))
+            grouped.setdefault((entry.query_id, entry.race_class), []).append(idx)
+
+        margin_scaled = _scaled_12(self._config.margin)
+        min_gap_scaled = _scaled_12(self._config.min_relevance_gap)
+        grad_int = [0 for _ in range(_WEIGHT_DIM)]
         total_pairs = 0
         active_pairs = 0
 
         for group_key in sorted(grouped.keys()):
-            members = grouped[group_key]
-            count = len(members)
+            member_idx = grouped[group_key]
+            count = len(member_idx)
             for i in range(count):
-                first = members[i]
-                f_rel = _to_frac(first.label_relevance)
+                fi = member_idx[i]
+                _, f_rel, _, f_vec = prepped[fi]
                 for j in range(i + 1, count):
-                    second = members[j]
-                    s_rel = _to_frac(second.label_relevance)
+                    si = member_idx[j]
+                    _, s_rel, s_score, s_vec = prepped[si]
                     rel_diff = f_rel - s_rel
-                    if abs(rel_diff) < min_gap_frac:
+                    if abs(rel_diff) < min_gap_scaled:
                         continue
-                    winner, loser = (first, second) if rel_diff > 0 else (second, first)
+                    if rel_diff > 0:
+                        winner_idx, loser_idx = fi, si
+                        w_score = prepped[winner_idx][2]
+                        l_score = prepped[loser_idx][2]
+                        w_vec = prepped[winner_idx][3]
+                        l_vec = prepped[loser_idx][3]
+                    else:
+                        winner_idx, loser_idx = si, fi
+                        w_score, l_score = s_score, prepped[fi][2]
+                        w_vec, l_vec = s_vec, f_vec
                     total_pairs += 1
-                    score_w = Fraction(Decimal(winner.score_exact_str))
-                    score_l = Fraction(Decimal(loser.score_exact_str))
-                    hinge = margin_frac - (score_w - score_l)
-                    if hinge > 0:
+                    hinge_scaled = margin_scaled - (w_score - l_score)
+                    if hinge_scaled > 0:
                         active_pairs += 1
                         for dim in range(_WEIGHT_DIM):
-                            diff_f = _to_frac(winner.feature_vector[dim]) - _to_frac(
-                                loser.feature_vector[dim]
-                            )
-                            grad_sum[dim] -= diff_f
+                            # grad_sum[dim] -= winner_feature - loser_feature
+                            grad_int[dim] -= w_vec[dim] - l_vec[dim]
 
         if total_pairs > 0:
-            denom = Fraction(total_pairs)
-            grad_avg = [g / denom for g in grad_sum]
+            denom_scaled = _SCALE_INT * total_pairs
+            grad_avg = [Fraction(grad_int[dim], denom_scaled) for dim in range(_WEIGHT_DIM)]
         else:
-            grad_avg = grad_sum
+            grad_avg = [Fraction(0) for _ in range(_WEIGHT_DIM)]
         return grad_avg, total_pairs, active_pairs
 
     def _clip_gradient(

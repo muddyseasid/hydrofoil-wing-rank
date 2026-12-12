@@ -4,6 +4,7 @@ from hydrofoil_wing_rank.cavitation_gate.contracts import (
     CavitationGateConfig,
     GateDecision,
     ShardHealthStatus,
+    StalledFoilRecord,
 )
 from hydrofoil_wing_rank.cavitation_gate.service import (
     CavitationGateService,
@@ -15,5 +16,6 @@ __all__ = [
     "CavitationGateService",
     "GateDecision",
     "ShardHealthStatus",
+    "StalledFoilRecord",
     "safe_softmax_weights",
 ]

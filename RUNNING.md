@@ -15,3 +15,13 @@ PYTHONPATH=src python3 -m pytest -q
 ```
 
 请优先使用仓库自带的 CLI 子命令（如 `demo`/`run`、`bench`、`fuzz`/`fault-replay`）进行终端探测、压测与对抗验证；启动服务时直接沿用 README 里的本地命令，去掉 `docker compose exec -T app`。
+
+空化失速 containment、回滚对账与恒定工况等价的裁定证据：
+
+```sh
+PYTHONPATH=src python3 -m hydrofoil_wing_rank stall-audit --items 1000 \
+  --output evidence/stall_audit.json
+bash scripts/stall-evidence.sh   # 先跑全部单测，再跑千翼审计并落盘依据
+```
+
+裁定报告 `evidence/stall_audit.json`（`all_passed=true` 时 CLI 退出码 0）与说明 `evidence/STALL_AUDIT.md`。
