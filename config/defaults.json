@@ -1,0 +1,38 @@
+{
+  "intake": {
+    "causal_cutoff_ts": 1735689600,
+    "shard_count": 4,
+    "min_wind_knots": 5.0,
+    "max_wind_knots": 55.0,
+    "min_area_cm2": 250.0,
+    "max_area_cm2": 2500.0
+  },
+  "scoring": {
+    "w_lift_drag": 0.42,
+    "w_chord_camber": 0.18,
+    "w_takeoff_speed": 0.22,
+    "w_shim_angle": 0.12,
+    "w_cavitation_penalty": 0.35,
+    "bias": 0.05,
+    "top_k": 5
+  },
+  "aoa_accum": {
+    "margin": 0.25,
+    "base_lr": 0.04,
+    "regatta_decay": 0.1,
+    "l2_clip_norm": 1.0,
+    "weight_decay": 0.002,
+    "min_relevance_gap": 0.05
+  },
+  "cavitation_gate": {
+    "stall_risk_threshold": 0.78,
+    "drift_z_threshold": 2.5,
+    "softmax_temperature": 1.0,
+    "min_shard_weight": 0.05,
+    "quarantine_consecutive_limit": 1
+  },
+  "http": {
+    "host": "127.0.0.1",
+    "port": 8000
+  }
+}

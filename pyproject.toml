@@ -1,0 +1,18 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hydrofoil-wing-rank"
+version = "0.1.0"
+description = "Batch-invariant micro-batch hydrofoil carbon-wing ranking and angle-of-attack preference aggregation engine"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+hydrofoil-wing-rank = "hydrofoil_wing_rank.cli:main"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
